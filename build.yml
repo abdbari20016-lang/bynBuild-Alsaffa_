@@ -1,0 +1,55 @@
+name: Build Al-Safa
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project if it was uploaded as a ZIP
+        run: if [ -f al_safa_updated.zip ]; then unzip -oq al_safa_updated.zip; elif [ -f al_safa.zip ]; then unzip -oq al_safa.zip; fi
+      - name: Locate project
+        run: |
+          if [ -f pubspec.yaml ]; then echo "APP=." >> "$GITHUB_ENV"; else echo "APP=al_safa" >> "$GITHUB_ENV"; fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.29.3"
+          channel: stable
+      - run: flutter pub get
+        working-directory: ${{ env.APP }}
+      - run: flutter test
+        working-directory: ${{ env.APP }}
+      - run: flutter build apk --release
+        working-directory: ${{ env.APP }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: al-safa-apk
+          path: ${{ env.APP }}/build/app/outputs/flutter-apk/app-release.apk
+
+  # iOS compile check (unsigned). Runs only when started manually.
+  ios:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and locate project
+        run: |
+          if [ -f al_safa_updated.zip ]; then unzip -oq al_safa_updated.zip; elif [ -f al_safa.zip ]; then unzip -oq al_safa.zip; fi
+          if [ -f pubspec.yaml ]; then echo "APP=." >> "$GITHUB_ENV"; else echo "APP=al_safa" >> "$GITHUB_ENV"; fi
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.29.3"
+          channel: stable
+      - name: Generate Xcode project (keeps our Swift and Info.plist)
+        run: flutter create --platforms=ios --org com.alsafa .
+        working-directory: ${{ env.APP }}
+      - run: flutter pub get
+        working-directory: ${{ env.APP }}
+      - run: flutter build ios --release --no-codesign
+        working-directory: ${{ env.APP }}
